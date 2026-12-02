@@ -87,6 +87,17 @@ nav.tabs button[aria-current="page"]::before{content:"";position:absolute;top:0;
 .linkish{background:none;border:0;padding:0;color:var(--ink);font-weight:600;text-align:left}
 
 /* carpetas */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:14px;color:var(--muted)}
+.crumbs button{background:none;border:0;padding:6px 2px;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.crumbs b{font-weight:600;color:var(--fg);padding:6px 2px}
+.acts2{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.dest{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.destb{display:flex;align-items:center;gap:10px;min-height:52px;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding-right:14px;font-weight:600}
+.destb:first-child{border-top:0}
+.destb svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.destb span{flex:1;min-width:0;overflow-wrap:anywhere}
+.destb small{color:var(--muted);font-weight:500;font-size:13px}
+.destb:disabled{opacity:1;background:var(--sunk);cursor:default}
 .folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .folder{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:left;padding:14px 12px 12px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:104px;position:relative;min-width:0}
 .folder .cover{aspect-ratio:4/3;max-width:100%;background:var(--sunk);position:relative;display:grid;place-items:center;color:var(--muted)}
@@ -319,6 +330,7 @@ const I = {
   flag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
   mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
+  folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>',
   share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
   down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   x:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -490,7 +502,7 @@ function entrySheet(p){
     <p class="note" id="phCount" style="margin:-4px 0 0"></p>
     <div class="field"><label for="phDesc">Descripción</label>
       <div class="mic"><textarea id="phDesc" placeholder="Ej.: Cuadro general planta 1, falta etiquetar circuitos 4 y 5">${esc(p?p.text:"")}</textarea>${micHtml()}</div></div>
-    ${p?`<div class="field"><label for="edFolder">Carpeta</label><select id="edFolder">${S.folders.map(f=>`<option value="${f.id}" ${f.id===p.folderId?"selected":""}>${esc(f.name)}</option>`).join("")}</select></div>`:""}
+    ${p?`<div class="field"><label for="edFolder">Carpeta</label><select id="edFolder">${folderOptions(p.folderId)}</select></div>`:""}
     <p class="note" id="phNote">Cada foto nueva lleva grabada la fecha y hora${navigator.geolocation?" y, si el móvil lo permite, las coordenadas":""}.</p>
     <div class="bar">
       ${p?`<button class="btn danger" data-del>Borrar entrada</button>`:`<button class="btn" data-x>Cancelar</button>`}
@@ -563,26 +575,67 @@ function viewPhoto(p, start=0){
 }
 
 /* ---------- carpetas ---------- */
-function folderSheet(f){
-  let color = f ? f.color : FCOL[S.folders.length % FCOL.length];
-  sheet(`<h3>${f?"Editar carpeta":"Nueva carpeta"}</h3>
-    <div class="field"><label for="fName">Nombre</label><input id="fName" value="${esc(f?f.name:"")}" placeholder="Ej.: Energía" autocomplete="off"></div>
+/* ---------- árbol de carpetas (carpetas dentro de carpetas) ---------- */
+const fById = id => S.folders.find(f=>f.id===id);
+const parentOf = f => (f && f.parentId && f.parentId!==f.id && fById(f.parentId)) ? f.parentId : "";
+const childrenOf = pid => S.folders.filter(f=>parentOf(f)===(pid||""));
+function descendantsOf(id){ const out=[], seen=new Set([id]); const walk=pid=>{ for(const c of childrenOf(pid)){ if(seen.has(c.id)) continue; seen.add(c.id); out.push(c); walk(c.id); } }; walk(id); return out; }
+function folderPath(f){ const out=[]; let x=f, n=0; while(x && n++<30){ out.unshift(x); x=fById(parentOf(x)); } return out; }
+function folderTree(skip){ const out=[], seen=new Set(); const walk=(pid,d)=>{ for(const c of childrenOf(pid)){ if(seen.has(c.id) || (skip && skip.has(c.id))) continue; seen.add(c.id); out.push({f:c,d}); walk(c.id,d+1); } }; walk("",0); return out; }
+function folderOptions(sel){ return folderTree().map(({f,d})=>`<option value="${f.id}" ${f.id===sel?"selected":""}>${"   ".repeat(d)}${d?"└ ":""}${esc(f.name)}</option>`).join(""); }
+function photoCount(id){ const ids=new Set([id, ...descendantsOf(id).map(x=>x.id)]); return S.photos.reduce((n,p)=>n+(ids.has(p.folderId)?entryAssets(p).length:0),0); }
+function folderTiles(list, addLabel){
+  return `<div class="folders">${list.map(f=>{ const nsub=childrenOf(f.id).length, nph=photoCount(f.id);
+    return `<button class="folder" data-f="${f.id}"><span class="tab" style="background:var(${f.color||"--f1"})"></span>
+      <span class="name">${esc(f.name)}</span><span class="count">${nsub?`${nsub} CARPETA${nsub===1?"":"S"} · `:""}${nph} FOTO${nph===1?"":"S"}</span></button>`; }).join("")}
+    ${addLabel?`<button class="folder add" data-newf>${I.plus.replace("<svg",'<svg width="28" height="28"')}${esc(addLabel)}</button>`:""}</div>`;
+}
+function openFolder(id){ ui.folderId=id||null; ui.q=""; render(); window.scrollTo(0,0); }
+
+function moveFolderSheet(f){
+  const skip = new Set([f.id, ...descendantsOf(f.id).map(x=>x.id)]);
+  const cur = parentOf(f);
+  const opts = [{id:"", name:"Carpetas (inicio)", d:0}, ...folderTree(skip).map(({f:x,d})=>({id:x.id, name:x.name, d:d+1}))];
+  sheet(`<h3>Mover “${esc(f.name)}”</h3>
+    <p class="note" style="margin:0">Elige dónde meterla. Se mueve con todo lo que tiene dentro (carpetas y fotos).</p>
+    <div class="dest">${opts.map(o=>`<button class="destb" data-to="${o.id}" style="padding-left:${14+o.d*20}px" ${o.id===cur?"disabled":""}>${I.folder}<span>${esc(o.name)}</span>${o.id===cur?"<small>Está aquí</small>":""}</button>`).join("")}</div>
+    <button class="btn" data-x>Cancelar</button>`, el=>{
+    $("[data-x]",el).onclick = closeSheet;
+    el.querySelectorAll("[data-to]").forEach(b=>b.onclick=async()=>{
+      const to=b.dataset.to, dest=to?fById(to):null;
+      try{ await db.doc("folders/"+f.id).update({parentId:to}); closeSheet(); toast(`“${f.name}” movida a ${dest?dest.name:"Carpetas"}`); }
+      catch{ toast("No se ha podido mover."); }
+    });
+  });
+}
+
+function folderSheet(f, parentId){
+  const pid = f ? parentOf(f) : (parentId||"");
+  const parent = pid ? fById(pid) : null;
+  let color = f ? f.color : FCOL[childrenOf(pid).length % FCOL.length];
+  sheet(`<h3>${f?"Editar carpeta":parent?`Nueva carpeta en ${esc(parent.name)}`:"Nueva carpeta"}</h3>
+    <div class="field"><label for="fName">Nombre</label><input id="fName" value="${esc(f?f.name:"")}" placeholder="${parent?"Ej.: Arquetas":"Ej.: Energía"}" autocomplete="off"></div>
     <div class="field"><label>Color</label><div class="swatches">${FCOL.map(c=>`<button class="sw" data-c="${c}" style="background:var(${c})" aria-pressed="${c===color}" aria-label="Color"></button>`).join("")}</div></div>
-    ${!f?`<div class="chips">${SUGERIDAS.filter(n=>!S.folders.some(x=>x.name===n)).map(n=>`<button class="chip" data-s="${esc(n)}">${esc(n)}</button>`).join("")}</div>`:""}
+    ${!f && !parent?`<div class="chips">${SUGERIDAS.filter(n=>!childrenOf("").some(x=>x.name===n)).map(n=>`<button class="chip" data-s="${esc(n)}">${esc(n)}</button>`).join("")}</div>`:""}
+    ${f?`<button class="btn" data-move>${I.folder}Mover a otra carpeta</button>`:""}
     <div class="bar">${f?`<button class="btn danger" data-del>Borrar</button>`:`<button class="btn" data-x>Cancelar</button>`}<button class="btn pri" data-ok>${f?"Guardar":"Crear carpeta"}</button></div>`, el=>{
-    const inp = $("#fName",el); setTimeout(()=>inp.focus(),60);
+    const inp = $("#fName",el); if(!f) setTimeout(()=>inp.focus(),60);
     el.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ color=b.dataset.c; el.querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed", x===b)); });
     el.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{ inp.value=b.dataset.s; });
     $("[data-x]",el)?.addEventListener("click", closeSheet);
+    $("[data-move]",el)?.addEventListener("click", ()=>moveFolderSheet(f));
     const ok = async()=>{ const name=inp.value.trim(); if(!name){ inp.focus(); return; }
-      try{ if(f) await db.doc("folders/"+f.id).update({name,color}); else await db.collection("folders").add({name,color,createdAt:Date.now()}); closeSheet(); }
+      try{ if(f) await db.doc("folders/"+f.id).update({name,color}); else await db.collection("folders").add({name,color,parentId:pid,createdAt:Date.now()}); closeSheet(); }
       catch{ toast("No se ha guardado. Revisa la conexión."); } };
     $("[data-ok]",el).onclick = ok; inp.onkeydown = e=>{ if(e.key==="Enter") ok(); };
     $("[data-del]",el)?.addEventListener("click", ()=>{
-      const ph = S.photos.filter(p=>p.folderId===f.id); const nph = ph.reduce((n,p)=>n+entryAssets(p).length,0);
-      confirmSheet(ph.length?`Se borrará “${f.name}” y sus ${nph} fotos con sus descripciones.`:`Se borrará la carpeta “${f.name}”.`, "Borrar carpeta", async()=>{
+      const subs = descendantsOf(f.id), fids = new Set([f.id, ...subs.map(x=>x.id)]);
+      const ph = S.photos.filter(p=>fids.has(p.folderId)); const nph = ph.reduce((n,p)=>n+entryAssets(p).length,0);
+      const extra = [subs.length?`${subs.length} carpeta${subs.length===1?"":"s"} de dentro`:"", nph?`${nph} foto${nph===1?"":"s"} con sus descripciones`:""].filter(Boolean);
+      confirmSheet(`Se borrará “${f.name}”${extra.length?" con "+extra.join(" y "):""}.`, "Borrar carpeta", async()=>{
         for(const p of ph){ await db.doc("photos/"+p.id).delete(); for(const id of entryAssets(p)) assets.delete(id).catch(()=>{}); }
-        await db.doc("folders/"+f.id).delete(); ui.folderId=null; render(); toast("Carpeta borrada");
+        for(const x of subs.reverse()) await db.doc("folders/"+x.id).delete();
+        await db.doc("folders/"+f.id).delete(); ui.folderId = pid || null; render(); toast("Carpeta borrada");
       });
     });
   });
@@ -657,7 +710,7 @@ function todoSheet(t){
   sheet(`<h3>Pendiente</h3>
     <div class="field"><label for="tT">Qué hay que hacer</label><textarea id="tT">${esc(t.text)}</textarea></div>
     <div class="row2"><div class="field"><label for="tD">Para cuándo</label><input id="tD" type="date" value="${esc(t.due||"")}"></div>
-    <div class="field"><label for="tF">Carpeta</label><select id="tF"><option value="">—</option>${S.folders.map(f=>`<option value="${f.id}" ${f.id===t.folderId?"selected":""}>${esc(f.name)}</option>`).join("")}</select></div></div>
+    <div class="field"><label for="tF">Carpeta</label><select id="tF"><option value="">—</option>${folderOptions(t.folderId)}</select></div></div>
     <label style="display:flex;gap:10px;align-items:center;font-weight:600"><input type="checkbox" id="tU" ${t.urgent?"checked":""} style="width:22px;height:22px"> Urgente</label>
     <div class="bar"><button class="btn danger" data-del>Borrar</button><button class="btn pri" data-ok>Guardar</button></div>`, el=>{
     $("[data-ok]",el).onclick = async()=>{ const text=$("#tT",el).value.trim(); if(!text) return;
@@ -690,8 +743,6 @@ function renderHome(){
   const today = ymd(new Date());
   const evs = S.events.filter(e=>e.date===today).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
   const urg = S.todos.filter(t=>!t.done && (t.urgent || (t.due && t.due<=today)));
-  const counts = {};
-  for(const p of S.photos){ counts[p.folderId]=(counts[p.folderId]||0)+entryAssets(p).length; }
   app.innerHTML = `
     ${backupNag()}<section class="today" aria-label="Hoy">
       <div class="secrow"><h2 class="sec">Hoy · ${esc(fmtDate(today))}</h2></div>
@@ -699,16 +750,13 @@ function renderHome(){
       ${urg.length ? `<button class="linkish" data-go="pendientes">${urg.length} pendiente${urg.length>1?"s":""} urgente${urg.length>1?"s":""} o para hoy →</button>`:""}
     </section>
     <div class="secrow"><h2 class="sec">Carpetas</h2>${S.folders.length?`<button class="btn sm" data-newf>${I.plus}Nueva</button>`:""}</div>
-    ${S.folders.length ? `<div class="folders">${S.folders.map(f=>`
-      <button class="folder" data-f="${f.id}"><span class="tab" style="background:var(${f.color||"--f1"})"></span>
-      <span class="name">${esc(f.name)}</span><span class="count">${counts[f.id]||0} FOTOS</span></button>`).join("")}
-      <button class="folder add" data-newf>${I.plus.replace("<svg",'<svg width="28" height="28"')}Nueva carpeta</button></div>`
+    ${S.folders.length ? folderTiles(childrenOf(""), "Nueva carpeta")
     : `<div class="emptybox"><strong>Crea tu primera carpeta</strong><span>Cada carpeta es un cuaderno de fotos con su descripción. Toca una para empezar:</span>
        <div class="chips">${SUGERIDAS.map(n=>`<button class="chip" data-quick="${esc(n)}">${esc(n)}</button>`).join("")}<button class="chip" data-newf>Otra…</button></div></div>`}
   `;
-  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{ ui.folderId=b.dataset.f; ui.q=""; render(); window.scrollTo(0,0); });
-  app.querySelectorAll("[data-newf]").forEach(b=>b.onclick=()=>folderSheet(null));
-  app.querySelectorAll("[data-quick]").forEach((b,i)=>b.onclick=async()=>{ try{ await db.collection("folders").add({name:b.dataset.quick,color:FCOL[S.folders.length%FCOL.length],createdAt:Date.now()}); }catch{ toast("No se ha creado. Revisa la conexión."); } });
+  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>openFolder(b.dataset.f));
+  app.querySelectorAll("[data-newf]").forEach(b=>b.onclick=()=>folderSheet(null, ""));
+  app.querySelectorAll("[data-quick]").forEach((b,i)=>b.onclick=async()=>{ try{ await db.collection("folders").add({name:b.dataset.quick,color:FCOL[S.folders.length%FCOL.length],parentId:"",createdAt:Date.now()}); }catch{ toast("No se ha creado. Revisa la conexión."); } });
   app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ ui.tab=b.dataset.go; render(); });
   $("[data-backup]",app)?.addEventListener("click", backupSheet);
 }
@@ -726,13 +774,17 @@ function renderFolder(){
     if(n<=1) return `<div class="pgrid"><button class="one" data-view="${p.id}" data-i="0" aria-label="Ver foto en grande"><img src="${esc(blobSrc(ids[0]))}" alt="${alt}" loading="lazy"></button></div>`;
     const show = ids.slice(0, 4);
     return `<div class="pgrid">${show.map((id,i)=>`<button class="${n===3&&i===2?"wide":""}" data-view="${p.id}" data-i="${i}" aria-label="Ver foto ${i+1} de ${n}"><img src="${esc(blobSrc(id))}" alt="${alt}" loading="lazy">${i===3&&n>4?`<span class="more">+${n-4}</span>`:""}</button>`).join("")}</div>`; };
+  const subs = childrenOf(f.id), path = folderPath(f);
   app.innerHTML = `
+    <nav class="crumbs" aria-label="Ruta"><button data-crumb="">Carpetas</button>${path.slice(0,-1).map(x=>`<span aria-hidden="true">›</span><button data-crumb="${x.id}">${esc(x.name)}</button>`).join("")}<span aria-hidden="true">›</span><b>${esc(f.name)}</b></nav>
+    ${subs.length ? `<div class="secrow"><h2 class="sec">${subs.length} carpeta${subs.length===1?"":"s"} dentro</h2></div>${folderTiles(subs, "Nueva carpeta dentro")}`
+      : `<button class="btn ghost sm" data-newf style="align-self:flex-start">${I.plus}Crear carpeta dentro</button>`}
     <div class="capture">
       <button class="btn pri" data-cam>${I.cam}Hacer foto</button>
       <button class="btn" data-gal aria-label="Elegir de la galería">${I.gal}Galería</button>
     </div>
     ${all.length>3?`<input class="search" id="q" type="search" placeholder="Buscar en las descripciones" value="${esc(ui.q)}">`:""}
-    <div class="secrow"><h2 class="sec">${all.length} entrada${all.length===1?"":"s"} · ${nPh} foto${nPh===1?"":"s"}${q?` · ${list.length} encontradas`:""}</h2><button class="btn sm ghost" data-editf>Editar carpeta</button></div>
+    <div class="secrow"><h2 class="sec">${all.length} entrada${all.length===1?"":"s"} · ${nPh} foto${nPh===1?"":"s"}${q?` · ${list.length} encontradas`:""}</h2><div class="acts2"><button class="btn sm ghost" data-movef>Mover</button><button class="btn sm ghost" data-editf>Editar carpeta</button></div></div>
     ${list.length ? `<div class="entries">${list.map((p,i)=>`
       <article class="entry">
         ${grid(p)}
@@ -742,11 +794,15 @@ function renderFolder(){
           <div class="acts"><button class="btn sm" data-share="${p.id}">${I.share}Compartir</button><button class="btn sm" data-edit="${p.id}">Editar</button></div>
         </div>
       </article>`).join("")}</div>`
-    : `<div class="emptybox"><strong>${q?"Nada coincide":"Cuaderno vacío"}</strong><span>${q?"Prueba con otra palabra.":"Pulsa “Hacer foto”: se abre la cámara y justo después escribes qué es. Puedes añadir varias fotos a la misma descripción."}</span></div>`}
+    : `<div class="emptybox"><strong>${q?"Nada coincide":"Cuaderno vacío"}</strong><span>${q?"Prueba con otra palabra.":(subs.length?"Aquí no hay fotos sueltas: entra en una carpeta de arriba o pulsa “Hacer foto” para guardarlas aquí.":"Pulsa “Hacer foto”: se abre la cámara y justo después escribes qué es. Puedes añadir varias fotos a la misma descripción.")}</span></div>`}
   `;
   $("[data-cam]",app).onclick = ()=>{ warmGeo(); $("#camIn").click(); };
   $("[data-gal]",app).onclick = ()=>$("#galIn").click();
   $("[data-editf]",app).onclick = ()=>folderSheet(f);
+  $("[data-movef]",app).onclick = ()=>moveFolderSheet(f);
+  app.querySelectorAll("[data-crumb]").forEach(b=>b.onclick=()=>openFolder(b.dataset.crumb));
+  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>openFolder(b.dataset.f));
+  app.querySelectorAll("[data-newf]").forEach(b=>b.onclick=()=>folderSheet(null, f.id));
   const qi = $("#q",app); if(qi){ qi.oninput = ()=>{ ui.q=qi.value; render(); }; if(prevSearch){ qi.focus(); qi.setSelectionRange(qi.value.length,qi.value.length); } }
   app.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewPhoto(S.photos.find(p=>p.id===b.dataset.view), Number(b.dataset.i)||0));
   app.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>shareEntry(S.photos.find(p=>p.id===b.dataset.share)));
@@ -878,7 +934,7 @@ function renderTodos(){
 }
 
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{ if(ui.tab===b.dataset.tab && b.dataset.tab==="obra") ui.folderId=null; ui.tab=b.dataset.tab; render(); window.scrollTo(0,0); });
-$("#backBtn").onclick=()=>{ ui.folderId=null; render(); };
+$("#backBtn").onclick=()=>{ const f=fById(ui.folderId); openFolder(f ? parentOf(f) : ""); };
 
 /* ---------- arranque ---------- */
 /* ================= almacenamiento en el móvil (IndexedDB) ================= */
