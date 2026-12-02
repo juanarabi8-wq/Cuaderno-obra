@@ -452,6 +452,23 @@ function entryFiles(p, only){
   const pick = only==null ? ids.map((id,i)=>[id,i]) : [[ids[only],only]];
   return pick.filter(([id])=>BLOB[id]).map(([id,i])=>new File([BLOB[id]], `${base}_${i+1}.jpg`, {type:"image/jpeg"}));
 }
+/* Guardar en la galería. En iPhone una web no puede escribir en Fotos:
+   se abre el menú de compartir SOLO con las fotos (sin texto) para que salga "Guardar imagen". */
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+const SAVE_LABEL = IS_IOS ? "Guardar en Fotos" : "Descargar";
+async function savePhotos(p, only){
+  if(!p) return;
+  const files = entryFiles(p, only);
+  if(!files.length){ toast("No encuentro la foto en este móvil."); return; }
+  if(IS_IOS && navigator.canShare && navigator.canShare({files})){
+    try{ await navigator.share({ files }); }
+    catch(e){ if(e && e.name!=="AbortError") toast("No se ha podido abrir el menú para guardar."); }
+    return;
+  }
+  files.forEach((f,k)=>setTimeout(()=>saveFile(f.name,f), k*400));
+  toast(files.length===1 ? "Foto descargada: está en Descargas" : `${files.length} fotos descargadas: están en Descargas`);
+}
+
 async function shareEntry(p, only){
   if(!p) return;
   const folder = S.folders.find(f=>f.id===p.folderId);
@@ -560,10 +577,10 @@ function viewPhoto(p, start=0){
       ${ids.length>1&&i>0?`<button class="nav p" data-p aria-label="Foto anterior">${I.l}</button>`:""}
       ${ids.length>1&&i<ids.length-1?`<button class="nav n" data-n aria-label="Foto siguiente">${I.r}</button>`:""}
       <button class="x" aria-label="Cerrar">${I.x}</button>
-      <div class="cap"><div class="vbar"><button class="btn sm" data-vsh>${I.share}Compartir</button><button class="btn sm" data-vdl>${I.down}Descargar</button></div><span class="stamp">${fmtStamp(p.createdAt)}</span>\n${esc(p.text||"")}</div>`;
+      <div class="cap"><div class="vbar"><button class="btn sm" data-vsh>${I.share}Compartir</button><button class="btn sm" data-vdl>${I.down}${SAVE_LABEL}</button></div><span class="stamp">${fmtStamp(p.createdAt)}</span>\n${esc(p.text||"")}</div>`;
     $(".x",v).onclick = () => v.remove();
     $("[data-vsh]",v).onclick = () => shareEntry(p, i);
-    $("[data-vdl]",v).onclick = () => { const f=entryFiles(p,i)[0]; if(f){ saveFile(f.name,f); toast("Foto descargada: está en Descargas / Archivos"); } };
+    $("[data-vdl]",v).onclick = () => savePhotos(p, i);
     $("[data-p]",v)?.addEventListener("click", e=>{ e.stopPropagation(); i--; draw(); });
     $("[data-n]",v)?.addEventListener("click", e=>{ e.stopPropagation(); i++; draw(); });
   };
@@ -791,7 +808,7 @@ function renderFolder(){
         <div class="body">
           <div class="ref"><span>Nº ${String(all.length - all.indexOf(p)).padStart(3,"0")}</span><span>${fmtStamp(p.createdAt)}</span></div>
           <div class="desc ${p.text?"":"none"}">${p.text?esc(p.text):"Sin descripción"}</div>
-          <div class="acts"><button class="btn sm" data-share="${p.id}">${I.share}Compartir</button><button class="btn sm" data-edit="${p.id}">Editar</button></div>
+          <div class="acts"><button class="btn sm" data-share="${p.id}">${I.share}Compartir</button><button class="btn sm" data-savep="${p.id}" aria-label="${SAVE_LABEL}">${I.down}${IS_IOS?"Guardar":"Descargar"}</button><button class="btn sm" data-edit="${p.id}">Editar</button></div>
         </div>
       </article>`).join("")}</div>`
     : `<div class="emptybox"><strong>${q?"Nada coincide":"Cuaderno vacío"}</strong><span>${q?"Prueba con otra palabra.":(subs.length?"Aquí no hay fotos sueltas: entra en una carpeta de arriba o pulsa “Hacer foto” para guardarlas aquí.":"Pulsa “Hacer foto”: se abre la cámara y justo después escribes qué es. Puedes añadir varias fotos a la misma descripción.")}</span></div>`}
@@ -806,6 +823,7 @@ function renderFolder(){
   const qi = $("#q",app); if(qi){ qi.oninput = ()=>{ ui.q=qi.value; render(); }; if(prevSearch){ qi.focus(); qi.setSelectionRange(qi.value.length,qi.value.length); } }
   app.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewPhoto(S.photos.find(p=>p.id===b.dataset.view), Number(b.dataset.i)||0));
   app.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>shareEntry(S.photos.find(p=>p.id===b.dataset.share)));
+  app.querySelectorAll("[data-savep]").forEach(b=>b.onclick=()=>savePhotos(S.photos.find(p=>p.id===b.dataset.savep)));
   app.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>entrySheet(S.photos.find(p=>p.id===b.dataset.edit)));
 }
 
