@@ -921,7 +921,7 @@ setInterval(()=>{ if(ui.tab==="calendario" && !$("#scrim")) render(); }, 60000);
 function renderTodos(){
   setTitle("Pendientes", false);
   const today = ymd(new Date());
-  const open = S.todos.filter(t=>!t.done).sort((a,b)=> (b.urgent?1:0)-(a.urgent?1:0) || (a.due||"9999").localeCompare(b.due||"9999") || a.createdAt-b.createdAt);
+  const open = S.todos.filter(t=>!t.done).sort((a,b)=> (b.createdAt||0)-(a.createdAt||0));
   const done = S.todos.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const list = ui.todoFilter==="open" ? open : done;
   const fname = id => S.folders.find(f=>f.id===id)?.name;
