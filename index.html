@@ -207,6 +207,9 @@ nav.tabs button[aria-current="page"]::before{content:"";position:absolute;top:0;
 .wkall{border-bottom:1px solid var(--line);min-height:8px}
 .wkall .cell{border-left:1px solid var(--line);padding:3px;display:flex;flex-direction:column;gap:3px;min-width:0}
 .wkall .blk{position:static}
+.blk.tdo{background:var(--surface);border:1px dashed var(--ev-bar);border-left:3px solid var(--ev-bar)}
+.blk.tdo.urg{border-color:var(--danger)}
+.wk .blk.tdo .bt{font-weight:500;line-height:1.15}
 .wkbody .hrs span{height:var(--hh);font:500 12px var(--body);color:var(--muted);text-align:center;padding-top:4px;display:block}
 .wkbody .lane{border-left:1px solid var(--line)}
 .wkbody .lane.hoy{background-color:color-mix(in srgb,var(--accent) 7%,transparent)}
@@ -847,8 +850,10 @@ function renderCal(){
   const sel = new Date(ui.calDay+"T12:00");
   const mon = new Date(sel); mon.setDate(sel.getDate()-((sel.getDay()+6)%7));
   const byDay = {}; for(const e of S.events){ (byDay[e.date]=byDay[e.date]||[]).push(e); }
+  const tdDay = {}; for(const t of S.todos){ if(!t.done && t.due) (tdDay[t.due]=tdDay[t.due]||[]).push(t); }
+  const nDay = k => (byDay[k]||[]).length + (tdDay[k]||[]).length;
   const days7 = Array.from({length:7},(_,i)=>{ const d=new Date(mon); d.setDate(mon.getDate()+i); return d; });
-  const weekendHas = days7.slice(5).some(d=>(byDay[ymd(d)]||[]).length);
+  const weekendHas = days7.slice(5).some(d=>nDay(ymd(d)));
   const days = (ui.weekend || weekendHas) ? days7 : days7.slice(0,5);
   const keys = days.map(ymd);
   const DSH = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
@@ -861,7 +866,7 @@ function renderCal(){
   const fmtT = mins => `${pad(Math.floor(mins/60)%24)}:${pad(mins%60)}`;
   const last = days[days.length-1];
   const range = mon.getMonth()===last.getMonth() ? `${mon.getDate()} – ${last.getDate()} ${MESES[last.getMonth()]}` : `${mon.getDate()} ${MESES[mon.getMonth()].slice(0,3)} – ${last.getDate()} ${MESES[last.getMonth()].slice(0,3)}`;
-  const hasAll = keys.some(k=>(byDay[k]||[]).some(e=>!e.time));
+  const hasAll = keys.some(k=>(byDay[k]||[]).some(e=>!e.time) || (tdDay[k]||[]).length);
   const inWeek = keys.includes(todayS);
   let picker = "";
   if(ui.monthOpen){
@@ -869,7 +874,7 @@ function renderCal(){
     let cells=[]; for(let i=0;i<42;i++) cells.push(new Date(y,m-1,1-off+i));
     if(cells.slice(35).every(d=>d.getMonth()!==m-1)) cells=cells.slice(0,35);
     picker = `<section class="monthpick"><div class="secrow" style="margin-bottom:6px"><button class="iconbtn" data-pm="-1" aria-label="Mes anterior">${I.l}</button><strong style="font:700 18px var(--display);text-transform:capitalize">${MESES[m-1]} ${y}</strong><button class="iconbtn" data-pm="1" aria-label="Mes siguiente">${I.r}</button></div>
-      <div class="grid7">${["L","M","X","J","V","S","D"].map(d=>`<span class="dow">${d}</span>`).join("")}${cells.map(d=>{ const k=ymd(d), n=(byDay[k]||[]).length;
+      <div class="grid7">${["L","M","X","J","V","S","D"].map(d=>`<span class="dow">${d}</span>`).join("")}${cells.map(d=>{ const k=ymd(d), n=nDay(k);
       return `<button class="day ${d.getMonth()!==m-1?"out":""} ${k===todayS?"today":""}" data-d="${k}" aria-pressed="${keys.includes(k)}">${d.getDate()}<span class="dots">${"<i></i>".repeat(Math.min(n,3))}</span></button>`; }).join("")}</div></section>`;
   }
   app.innerHTML = `
@@ -882,7 +887,7 @@ function renderCal(){
     ${picker}
     <section class="wk" id="agenda" aria-label="Semana" style="--nd:${days.length}">
       <div class="wkcols wkhead"><span></span>${days.map(d=>`<button class="dh ${ymd(d)===todayS?"hoy":""}" data-nd="${ymd(d)}" aria-label="Nueva reunión el ${esc(fmtDate(ymd(d)))}"><b>${pad(d.getDate())}</b><span>${DSH[d.getDay()]}</span></button>`).join("")}</div>
-      ${hasAll?`<div class="wkcols wkall"><span></span>${keys.map(k=>`<div class="cell">${(byDay[k]||[]).filter(e=>!e.time).map(e=>`<button class="blk short" data-ev="${e.id}"><span class="bt" style="--cl:2">${esc(e.title)}</span></button>`).join("")}</div>`).join("")}</div>`:""}
+      ${hasAll?`<div class="wkcols wkall"><span></span>${keys.map(k=>`<div class="cell">${(byDay[k]||[]).filter(e=>!e.time).map(e=>`<button class="blk short" data-ev="${e.id}"><span class="bt" style="--cl:2">${esc(e.title)}</span></button>`).join("")}${(tdDay[k]||[]).map(t=>`<button class="blk tdo ${t.urgent?"urg":""}" data-td="${t.id}" aria-label="Pendiente: ${esc(t.text)}"><span class="bt" style="--cl:3">${esc(t.text)}</span></button>`).join("")}</div>`).join("")}</div>`:""}
       <div class="wkcols wkbody">
         <div class="hrs">${Array.from({length:h1-h0},(_,i)=>`<span>${h0+i}</span>`).join("")}</div>
         ${keys.map(k=>`<div class="lane ${k===todayS?"hoy":""}" data-lane="${k}" style="height:${(h1-h0)*HH}px;--hh:${HH}px">
@@ -907,6 +912,7 @@ function renderCal(){
   app.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ ui.monthOpen=false; go(b.dataset.d); });
   $("[data-we]",app).onclick=()=>{ ui.weekend=!ui.weekend; render(); };
   app.querySelectorAll("[data-ev]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); eventSheet(S.events.find(x=>x.id===b.dataset.ev)); });
+  app.querySelectorAll("[data-td]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const t=S.todos.find(x=>x.id===b.dataset.td); if(t) todoSheet(t); });
   app.querySelectorAll("[data-nd]").forEach(b=>b.onclick=()=>{ ui.calDay=b.dataset.nd; eventSheet(null); });
   $("[data-new]",app).onclick=()=>{ if(!inWeek && ui.calDay===todayS) ui.calDay=keys[0]; eventSheet(null); };
   app.querySelectorAll("[data-lane]").forEach(l=>l.onclick=e=>{ if(e.target!==l) return; const r=l.getBoundingClientRect();
